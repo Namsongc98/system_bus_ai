@@ -96,9 +96,20 @@ Date: <YYYY-MM-DD> · Lead review: round <N>, CLEAN · Review doc: `.claude/docs
 - DEFER: L<n> → B<n> / task <id> …
 - NEEDS-USER: L<n> … (or "none")
 
+## Bài học
+- <concept> — <1–2 câu, nằm ở đâu trong repo>
+- <lỗi gặp trong task> — <vì sao xảy ra, sửa thế nào>
+- Bài tập: <done by user / done by AI / skipped> — <điểm review chính>
+- Đọc thêm: <tài liệu chính thức, mục cụ thể>
+- Câu hỏi kiểm tra: <chưa trả lời / x/y đúng — điểm còn hổng>
+
 ## Commit
 (pending — filled by git-commit)
 ```
+
+`Bài học` follows `.claude/references/learning-mode.md` practice 3: 3–6 bullets
+written for the user (Vietnamese), facts from this task only — the review doc,
+the plan-task report and the exercises. Links only when you are sure they exist.
 
 ### 5. Update the index
 In `.claude/docs/report/<plan-file-name>.md` — create it if missing:
@@ -125,6 +136,11 @@ per-repo changed-file list (with mixed marks and a one-line note of what changed
 in each file), plus `git -C <repo> diff --stat` for tracked files, so the user
 can inspect the changes. End by telling the user to run `/git-commit <ID>` when
 they are ready to commit and push.
+
+Then ask the learning-mode check questions (`.claude/references/learning-mode.md`
+practice 4): 3–5 short questions about this task in one message. Grade the
+answers when they come, explain each, and update the `Câu hỏi kiểm tra` line of
+`Bài học`. The quiz never blocks `/git-commit`; the user may skip it.
 
 ## Boundaries
 - No code edits. Writes only the task report file and the index row.

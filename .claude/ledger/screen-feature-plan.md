@@ -173,10 +173,10 @@ Plan: `.claude/docs/plan/screen-feature-plan.md` · Per unit: `/spec-review <ID>
 - [ ] lead-review
 
 ## 6.1 — Production compose (H1, H6, H7)
-- [ ] spec
-- [ ] implement
-- [ ] test
-- [ ] review
+- [x] spec
+- [x] implement
+- [x] test
+- [x] review
 - [ ] lead-review
 
 ## 6.2 — CI/CD frontend (H9), FE only

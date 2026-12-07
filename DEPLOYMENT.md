@@ -11,46 +11,67 @@ xem mục "Điều đã sửa lại" bên dưới.
 | DB Postgres (Neon/Supabase) | MySQL 8.0 (`Infrastructure/mysql`), db `quan-ly-ban-hang` | Giữ MySQL, chạy container ngay trên VM production như local dev — không tách ra managed DB ngoài, vì Kafka + Redis đã là state nằm trên VM rồi, tách riêng DB không giảm rủi ro đáng kể mà thêm 1 tài khoản ngoài phải quản |
 | Thêm NGINX làm reverse proxy chính | Đã có **Kong 3.9** (`Infrastructure/kong`) làm API Gateway: route `/api/booking` → booking, `/api` → revenue, đã có rate-limiting, health check, correlation-id | Giữ Kong làm lớp routing chính. NGINX chỉ còn vai trò TLS termination mỏng, forward nguyên vào Kong — không route/rate-limit trùng |
 | Kafka `apache/kafka:latest` generic | `confluentinc/cp-kafka:7.5.0`, KRaft combined mode, đã có `CLUSTER_ID` cố định, đã có `kafka-ui` | Giữ nguyên compose hiện có, chỉ thêm giới hạn heap cho production |
-| Chưa biết Redis | Redis cluster 6 node thật (`Infrastructure/redis-cluster`), network riêng `redis-cluster-net` tách khỏi `ticket-system-network` | App service phải join **cả 2** network |
-| — | `MINIO_*` được đọc trong code (theo `CLAUDE.md`) nhưng **không có compose file nào cho MinIO** trong `Infrastructure/` | Chưa rõ MinIO hiện chạy ở đâu (cài tay ngoài Docker?) — cần xác nhận trước khi deploy, chưa đưa vào compose ở đây |
+| Chưa biết Redis | Redis cluster 6 node thật (`Infrastructure/redis-cluster`), network riêng `redis-cluster-net` tách khỏi `ticket-system-network` | App service phải join **cả 3** network (`ticket-system-network`, `redis-cluster-net`, `kafka_kafka-net`) |
+| — | `MINIO_*` được đọc trong code (theo `CLAUDE.md`) nhưng **không có compose file nào cho MinIO** trong `Infrastructure/` | **Đã có** `Infrastructure/minio/` (task 6.1 / 4.1a): image `pgsty/minio`, chỉ nội bộ, user app quyền hẹp — xem `Infrastructure/minio/README.md` |
 
 ## 0. Chuẩn bị
 
 | Cần | Ghi chú |
 |---|---|
-| 2 VM Oracle Always Free (Ampere A1) | VM1 = production (toàn bộ `Infrastructure/`), VM2 = k3s sandbox học K8s |
-| Domain | Cho TLS ở `Infrastructure/tls`. Chưa có → bỏ qua bước lấy cert, chạy tạm HTTP qua Kong port 8000 |
+| 2 VM Oracle Always Free (Ampere A1) | VM1 = production (toàn bộ `Infrastructure/`, 3 OCPU / 18GB), VM2 = k3s sandbox học K8s (1 OCPU / 6GB). Tạo VM: `.claude/docs/plan/6.4-vm-provisioning-roadmap.md` |
+| Docker Compose ≥ 2.24 | `Infrastructure/docker-compose.prod.yml` dùng `include:` với `path` list và tag `!override` / `!reset` |
+| Domain | Cho TLS ở `Infrastructure/tls` (chốt `.id.vn`, task 6.4). Chưa có → chỉ thử qua SSH tunnel `ssh -L 8000:127.0.0.1:8000 vm1` rồi gọi `http://localhost:8000/api/...` trên máy mình. **Không** publish Kong 8000 ra Internet (HTTP không mã hoá: lộ mật khẩu, JWT) |
 | GHCR | Bật sẵn theo GitHub repo, không cần setup thêm |
 | SSH deploy key riêng | `ssh-keygen -t ed25519 -f deploy_key -N ""`, public key add vào VM1 `~/.ssh/authorized_keys` |
-| **Xác nhận MinIO** | Trước khi deploy thật: MinIO hiện chạy local thế nào? Cần thêm 1 compose file `Infrastructure/minio/docker-compose.yml` nếu chưa có |
+| `ticket-system/.env`, `.env.minio` trên VM | Tạo tay, `chmod 600`. `.env`: biến BE (cả key app MinIO) + `GITHUB_REPOSITORY_OWNER` (chữ thường), tuỳ chọn `IMAGE_TAG`, `MINIO_IMAGE` / `MINIO_MC_IMAGE` (pin digest). `.env.minio`: root key MinIO (chỉ `minio/` đọc qua `--env-file`, không vào container app). `booking-service` ghi đè key app MinIO thành rỗng (`app/docker-compose.yml`, B38 c); cả 2 app ghi đè `MINIO_ROOT_*` thành rỗng phòng khi `.env` lỡ chứa root key. **Không** để file `.env` trong thư mục nhóm (`Infrastructure/minio/.env`…): `include:` tự nạp `.env` của từng thư mục để thay `${...}`, có thể lấp biến thiếu ở `.env.minio` và vượt kiểm tra `:?`. Tên biến: `.claude/references/backend/environment-variable-names.md` |
 
 ## 1. Thứ tự triển khai trên VM1
 
+Một file gốc `Infrastructure/docker-compose.prod.yml` (`include:` từng nhóm + `*/docker-compose.prod.yml`
+của nhóm đó). Trong mỗi lệnh `up`, `depends_on: service_healthy` tự xếp thứ tự (app chờ hạ tầng, booking chờ
+manage-revenue vì chỉ manage-revenue chạy Flyway, nginx chờ kong). Riêng lần đầu trên VM mới phải chạy theo các
+bước dưới, vì healthcheck Redis (`ping`) không biết cluster đã tạo chưa, còn nginx cần cert.
+
 ```mermaid
 flowchart TD
-    A[Tao network: docker network create ticket-system-network] --> B[mysql: docker compose -f mysql/docker-compose.yml up -d]
-    B --> C[kafka: docker compose -f kafka/docker-compose.yml up -d]
-    C --> D[redis-cluster: docker compose -f redis-cluster/docker-compose.yml up -d, sau do chay setup-cluster.sh 1 lan]
-    D --> E[kong: docker compose -f kong/docker-compose.yml up -d]
-    E --> F[app: docker compose -f app/docker-compose.yml -f docker-compose.prod.override.yml up -d]
-    F --> G[tls: docker compose -f tls/docker-compose.yml up -d]
-    G --> H[Xac minh: curl https://domain/api/booking/actuator/health]
+    A[Tao 3 mang 1 lan] --> B[up -d --wait ha tang: mysql, kafka, redis, minio, kong]
+    B --> C[Tao Redis cluster 1 lan]
+    C --> D[minio-init 1 lan: bucket + user app]
+    D --> E[up -d --wait 2 app]
+    E --> F[Xin cert --standalone khi nginx chua chay, cong 80 trong]
+    F --> G[up -d --wait: bat ca nginx]
+    G --> H[Xac minh: upstream HEALTHY, /api/auth/me 401]
 ```
 
-Lệnh gộp (chạy tại `ticket-system/Infrastructure/`, sau khi mạng đã tạo và MySQL/Kafka/Redis đã lên lần đầu):
+Lệnh (chạy tại `ticket-system/Infrastructure/`):
 
 ```bash
-docker network create ticket-system-network   # chỉ chạy 1 lần
+# 1 lần: 3 mạng (Compose không tự tạo kafka_kafka-net / redis-cluster-net khi include chung)
+docker network create ticket-system-network
+docker network create kafka_kafka-net
+docker network create --subnet 172.30.0.0/16 redis-cluster-net
 
-docker compose \
-  -f mysql/docker-compose.yml \
-  -f kafka/docker-compose.yml \
-  -f redis-cluster/docker-compose.yml \
-  -f kong/docker-compose.yml \
-  -f app/docker-compose.yml \
-  -f tls/docker-compose.yml \
-  -f docker-compose.prod.override.yml \
-  up -d
+P="docker compose -f docker-compose.prod.yml --env-file ../.env --env-file ../.env.minio"
+$P up -d --wait mysql broker1 broker2 broker3 redis-node-1 redis-node-2 redis-node-3 redis-node-4 redis-node-5 redis-node-6 minio kong
+# → tạo Redis cluster (lệnh dưới)
+$P --profile init run --rm minio-init     # 1 lần: bucket + user app
+$P up -d --wait booking-service manage-revenue-ticket
+# cert lần đầu: nginx CHƯA chạy (khối 443 cần file cert mới lên được) → certbot --standalone tự nghe cổng 80
+# (trước đó đổi your-domain.com ở cả 4 chỗ trong tls/nginx.conf — 2 server_name, ssl_certificate,
+#  ssl_certificate_key — thành đúng tên dùng ở -d bên dưới, vd. api.<domain>; task 6.4)
+$P run --rm -p 80:80 certbot certonly --standalone -d api.<domain> -m <email> --agree-tos --non-interactive
+$P up -d --wait                           # bật cả nginx; từ đây các lần sau chỉ cần lệnh này
+```
+
+`certbot` thuộc profile `tools` (chạy 1 lần rồi thoát): không có profile thì `up -d --wait` cả stack báo lỗi
+`container certbot exited (0)`. File gốc `tls/docker-compose.yml` đặt `entrypoint: "true"` và `run` giữ entrypoint
+đó, nên `tls/docker-compose.prod.yml` đặt lại `entrypoint: ["certbot"]` (không có dòng này thì
+`run --rm certbot certonly …` chỉ chạy `true` và không xin được cert).
+
+Gia hạn khi nginx đang chạy (đặt cron ở task 6.4):
+
+```bash
+$P run --rm certbot renew --webroot -w /var/www/certbot && docker exec tls-proxy nginx -s reload
 ```
 
 Redis cluster cần khởi tạo 1 lần duy nhất (theo đúng lệnh đã có trong `CLAUDE.md`):
@@ -62,9 +83,12 @@ docker exec -it redis-1 redis-cli --cluster create \
   --cluster-replicas 1
 ```
 
-## 2. Ngân sách RAM trên VM 6GB (Oracle Ampere A1)
+## 2. Ngân sách RAM trên VM1 18GB (Oracle Ampere A1, chốt 2026-11-04)
 
-Xem chi tiết/comment trong `Infrastructure/docker-compose.prod.override.yml`. Tổng giới hạn cứng đặt ra ~4.95GB, còn lại cho OS + TLS proxy khá sát — theo dõi bằng `docker stats` sau khi lên đủ, không chắc VM free hiện tại cấp chính xác bao nhiêu OCPU/RAM, cần kiểm tra thực tế lúc tạo VM.
+`mem_limit` nằm trong từng `Infrastructure/*/docker-compose.prod.yml` (ghi đè giới hạn nhỏ của dev):
+broker ×3 1g (heap 512m) · mysql 1536m (buffer pool 768M) · redis ×6 256m · kong 512m · 2 app 1g
+(`MaxRAMPercentage=70`) · minio 512m · nginx 128m → **~9.1GB** trần (+512m khi bật kafka-ui), còn ~8GB cho
+OS, page cache và đệm. Chỉnh lại sau khi đo `docker stats` trên VM thật.
 
 Đã tắt `kafka-ui` mặc định trên production (dùng `--profile debug` khi cần debug thủ công) để tiết kiệm RAM.
 
@@ -90,8 +114,8 @@ Chỉ deploy `booking-replica` độc lập, không nối Kafka/MySQL/Redis prod
 
 | Kiểm tra | Lệnh |
 |---|---|
-| Booking service qua Kong | `curl https://your-domain.com/api/booking/actuator/health` |
-| Revenue service qua Kong | `curl https://your-domain.com/api/actuator/health` |
-| Kafka đủ 3 broker | `docker exec broker1 kafka-broker-api-versions --bootstrap-server localhost:9092` |
+| 2 upstream khoẻ (Admin API Kong chỉ trong container) | `docker run --rm --network container:kong-gateway curlimages/curl:8.11.1 -s http://127.0.0.1:8001/upstreams/booking-upstream/health` (và `revenue-upstream`) → `HEALTHY` |
+| Đi qua NGINX + Kong tới BE | `curl -i https://api.<domain>/api/auth/me` → `401` (Kong giữ nguyên path nên `/api/.../actuator/health` không phải endpoint health) |
+| Kafka đủ 3 broker | `docker exec -e KAFKA_HEAP_OPTS=-Xmx64m broker1 kafka-broker-api-versions --bootstrap-server broker1:29092` |
 | Redis cluster khoẻ | `docker exec redis-1 redis-cli -p 7001 cluster info` |
 | k3s sandbox | `kubectl get pods -A` trên VM2 |

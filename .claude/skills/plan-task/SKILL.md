@@ -65,6 +65,12 @@ Slash commands referenced below (`/spec-review`, `/clear-spec`, `/parallel-revie
 its instructions directly instead of stopping. `spec-review` also exists as a
 skill (`.claude/skills/spec-review/SKILL.md`) for exactly that case.
 
+**Learning mode is on by default** (`.claude/references/learning-mode.md`, user
+feedback 2026-12-02: the user wants to learn from each task, not only receive
+results). In this skill that means: explain before each significant change
+(practice 1), and hand 1–2 small changes to the user as exercises (practice 2,
+step 2b). The user can opt out per task with "chế độ nhanh".
+
 ### 1. Gate (stop early, before editing anything)
 1. Look up the task ID in the registry. Unknown ID → list valid IDs and stop.
 2. Read the ledger. If any **Depends on** task is not `implement` + `test` ticked,
@@ -98,6 +104,16 @@ The plan and the spec-review doc cite files, lines and behaviour captured at a p
   re-implement something that already exists.
 - Read `CLAUDE.md` (root, `ticket-system/`, `booking_ticket_vue/`) and the
   relevant `.claude/references/{backend,frontend}/` rules.
+
+### 2b. Plan the user exercises (learning mode)
+From the fix scope, pick 1–2 items that meet the exercise criteria in
+`.claude/references/learning-mode.md` (small, self-contained, representative,
+safe). State them in the plan message before implementing anything, then do the
+rest of the scope yourself. Hand each exercise over before step 6 (goal, where,
+hints, acceptance criteria + command), stop and wait, then review the user's
+diff and explain each mistake. Exercises go through steps 6–7 like any other
+change. No suitable item (e.g. the whole scope is one risky change) → say so and
+skip; never invent extra scope to have an exercise.
 
 ### 3. Backend first (contract before UI)
 Implement in this order: migration → entity/repository → service → DTO →
@@ -171,7 +187,9 @@ Fix findings of severity high/medium before reporting.
 3. Tests added and verification results.
 4. Review findings and how they were handled.
 5. Remaining `(TODO/needs confirmation)` and new plan entries.
-6. Next step for this task: `/lead-review <ID>`; then the next unblocked task
+6. Exercises (learning mode): each one → done by user / done by AI on request /
+   skipped, with the main review point. `plan-report` copies this into `Bài học`.
+7. Next step for this task: `/lead-review <ID>`; then the next unblocked task
    ID(s) from the registry.
 
 ## Boundaries
