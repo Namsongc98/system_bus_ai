@@ -4,7 +4,7 @@
 
 > Ngày lập: 2026-10-06. Dựa trên trạng thái repo thật: `ticket-system/.github/workflows/ci-cd.yml`, `Infrastructure/*`, `DEPLOYMENT.md`, bài `07-production-va-cicd.md`.
 > Task trong plan chính: `screen-feature-plan.md` Phase 6 — phase 1 → 6.1, phase 3 → 6.2 (chỉ FE), phase 2 → 6.2b (sau 6.4), phase 4 → 6.3, phase 5 → 6.4, phase 6 → 6.5, phase 7 → 6.6. Câu hỏi mở (domain, RAM, MinIO) ở mục 3 plan chính.
-> Giả định: giữ mô hình hiện tại — VM1 Oracle Always Free (Ampere A1, ARM64, ~6GB RAM) chạy toàn bộ BE + hạ tầng bằng Docker Compose, FE trên Cloudflare Pages, image trên GHCR.
+> Giả định (nhánh `develop_aws`, sửa 2026-12-07 — bỏ kế hoạch Oracle Cloud): VM1 = **AWS EC2** (instance type chưa chốt; ARM64 nếu chọn Graviton) chạy toàn bộ BE + hạ tầng bằng Docker Compose, FE trên Cloudflare Pages, image trên GHCR. Học và thử trước trên **floci** (giả lập AWS local, `localhost:4566`). Lộ trình học + checklist: `.claude/docs/plan/aws-floci-learning.md`.
 > 2026-10-28: đổi FE từ Vercel sang Cloudflare Pages — domain + DNS đã ở Cloudflare, gom về 1 dashboard (dash.cloudflare.com).
 
 ## 0. Hiện trạng — lỗi phải sửa trước khi deploy thật
@@ -13,7 +13,7 @@
 |---|---|---|
 | H1 | `docker-compose.prod.override.yml` ghép với nhiều `-f` | Ghép theo nhóm → lỗi "no image"; ghép tất cả → project dir = `mysql/`: Kong mất `kong.yml`, Redis mất data, Kafka volume mới |
 | H2 | Chỉ tag `:latest` | Không rollback được |
-| H3 | CI build trên `ubuntu-latest` (amd64), VM là Ampere **ARM64** | Image không chạy trên VM (`exec format error`) |
+| H3 | CI build trên `ubuntu-latest` (amd64), VM là **ARM64** (EC2 Graviton — nếu chọn) | Image không chạy trên VM (`exec format error`) |
 | H4 | CI không chạy trên PR, `mvn test` (không `verify`), không cache Maven | Lỗi chỉ lộ sau merge; build chậm |
 | H5 | Deploy `up -d` không `--wait`, không smoke test, không `concurrency` | Deploy hỏng vẫn xanh; 2 deploy chồng nhau |
 | H6 | App không có `healthcheck`, không log rotation, không `stop_grace_period` | `--wait` vô dụng; đĩa đầy; request bị cắt khi deploy |
@@ -82,13 +82,13 @@
 |---|---|
 | User `deploy` riêng, SSH key-only, tắt password + root login | Key deploy riêng cho CI (ed25519), không dùng key cá nhân |
 | Docker Engine + Compose plugin ≥ 2.20 | Cần cho `include:` |
-| Firewall | Oracle **Security List** chỉ mở 22/80/443. Image Ubuntu của Oracle có sẵn rule iptables REJECT → phải mở 80/443 trong iptables nữa |
+| Firewall | **Security Group** của EC2 chỉ mở 22/80/443 (22 nên giới hạn theo IP) |
 | Swap 2GB | Đệm khi JVM vượt nhẹ, tránh OOM toàn VM |
 | `ticket-system/.env` quyền `600`, owner `deploy` | Tạo tay trên VM, không qua CI |
 | `docker login ghcr.io` bằng PAT `read:packages` | Hoặc để package public |
 | TLS | certbot cấp cert → mount vào `tls/`; cron renew + reload NGINX |
 | Redis cluster init 1 lần | `setup-cluster.sh` |
-| Backup | cron `mysqldump --single-transaction` hằng ngày → gzip → Oracle Object Storage (rclone/oci cli), giữ 7–14 bản; **test restore** 1 lần |
+| Backup | cron `mysqldump --single-transaction` hằng ngày → gzip → **S3** (`aws s3 cp`), giữ 7–14 bản (S3 lifecycle rule); **test restore** 1 lần |
 
 ### Phase 6 — CD: deploy có kiểm chứng + rollback (sửa H5)
 
@@ -110,7 +110,7 @@
 - Uptime check ngoài VM (UptimeRobot/Better Stack free) gọi `https://<domain>/api/booking/actuator/health` mỗi 1–5 phút → mail/Telegram khi down.
 - Cảnh báo đĩa: cron `df` > 80% → gửi Telegram webhook.
 - Correlation-id Kong → MDC log BE (đã có plugin correlation-id, kiểm lại BE có đưa vào log pattern chưa).
-- Giai đoạn sau (nếu còn RAM): Prometheus + Grafana trên VM2, scrape VM1 qua private network.
+- Giai đoạn sau (nếu còn RAM): Prometheus + Grafana trên VM riêng (hoặc CloudWatch), scrape VM1 qua private network trong VPC.
 
 ## 3. Thứ tự làm & ước lượng
 

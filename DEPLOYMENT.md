@@ -18,7 +18,7 @@ xem mục "Điều đã sửa lại" bên dưới.
 
 | Cần | Ghi chú |
 |---|---|
-| 2 VM Oracle Always Free (Ampere A1) | VM1 = production (toàn bộ `Infrastructure/`, 3 OCPU / 18GB), VM2 = k3s sandbox học K8s (1 OCPU / 6GB). Tạo VM: `.claude/docs/plan/6.4-vm-provisioning-roadmap.md` |
+| VM trên AWS EC2 (nhánh `develop_aws`) | VM1 = production (toàn bộ `Infrastructure/`; compose prod cần ~9.1GB `mem_limit` → instance ≥ 16GB, loại chưa chốt), VM2 = k3s sandbox học K8s (tuỳ chọn). Security Group chỉ mở 22/80/443. Thử trước trên floci local (`localhost:4566`) |
 | Docker Compose ≥ 2.24 | `Infrastructure/docker-compose.prod.yml` dùng `include:` với `path` list và tag `!override` / `!reset` |
 | Domain | Cho TLS ở `Infrastructure/tls` (chốt `.id.vn`, task 6.4). Chưa có → chỉ thử qua SSH tunnel `ssh -L 8000:127.0.0.1:8000 vm1` rồi gọi `http://localhost:8000/api/...` trên máy mình. **Không** publish Kong 8000 ra Internet (HTTP không mã hoá: lộ mật khẩu, JWT) |
 | GHCR | Bật sẵn theo GitHub repo, không cần setup thêm |
@@ -83,7 +83,7 @@ docker exec -it redis-1 redis-cli --cluster create \
   --cluster-replicas 1
 ```
 
-## 2. Ngân sách RAM trên VM1 18GB (Oracle Ampere A1, chốt 2026-11-04)
+## 2. Ngân sách RAM VM1 (tính cho 18GB — xem lại khi chốt EC2 instance)
 
 `mem_limit` nằm trong từng `Infrastructure/*/docker-compose.prod.yml` (ghi đè giới hạn nhỏ của dev):
 broker ×3 1g (heap 512m) · mysql 1536m (buffer pool 768M) · redis ×6 256m · kong 512m · 2 app 1g
