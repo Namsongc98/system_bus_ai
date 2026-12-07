@@ -8,8 +8,8 @@ Index: [README.md](README.md) · Nguồn: `DEPLOYMENT.md` (root), `Infrastructur
 
 | Thành phần | Nơi chạy |
 |---|---|
-| Backend + toàn bộ hạ tầng | VM1 Oracle Always Free (Ampere A1, 3 OCPU / 18GB, chốt 2026-11-04), tất cả bằng Docker, chế độ container + `tls/`. Tạo VM: `.claude/docs/plan/6.4-vm-provisioning-roadmap.md` |
-| K8s sandbox | VM2 k3s riêng (1 OCPU / 6GB) — xem [k8s-sandbox.md](k8s-sandbox.md) |
+| Backend + toàn bộ hạ tầng | VM1 = AWS EC2 (nhánh `develop_aws`; instance chưa chốt — `screen-feature-plan.md` mục 3; học trước trên floci `localhost:4566`), tất cả bằng Docker, chế độ container + `tls/` |
+| K8s sandbox | VM2 k3s riêng (tuỳ chọn, chưa chốt) — xem [k8s-sandbox.md](k8s-sandbox.md) |
 | Frontend | Cloudflare Pages Git integration (đổi từ Vercel 2026-10-28) — runbook ở mục "CD frontend" bên dưới |
 | Image | GHCR `ghcr.io/<owner>/ticket-system-<module>:${IMAGE_TAG:-latest}` (CI hiện chỉ push `:latest`, tag SHA ở 6.3) |
 | MySQL | container trên VM1 (không managed DB), volume có tên `system-bus_mysql-data` |
@@ -36,7 +36,7 @@ Index: [README.md](README.md) · Nguồn: `DEPLOYMENT.md` (root), `Infrastructur
 | Topic tự tạo RF=3, `min.insync.replicas=2` | `order-events` không có `NewTopic` → broker tự tạo; chỉ áp cho topic tạo sau khi đặt; partition giữ 1 |
 | Volume prod `system-bus_*` khác volume dev | Không chạy prod và dev cùng 1 máy (trùng `container_name`) |
 
-## Ngân sách RAM (`*/docker-compose.prod.yml`, VM1 18GB)
+## Ngân sách RAM (`*/docker-compose.prod.yml`, tính cho VM 18GB — xem lại khi chốt EC2 instance)
 
 | Service (tên service compose) | `mem_limit` | Heap / tham số |
 |---|---|---|
