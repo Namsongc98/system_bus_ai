@@ -67,6 +67,10 @@ longer exists.
 - Do not widen scope. A new gap found while fixing is not silently fixed:
   in scope and small → add it as a new `FIX` row and fix it; otherwise treat it
   as `DEFER` or `NEEDS-USER`.
+- Learning mode (`.claude/references/learning-mode.md`): explain each fix that
+  carries a decision before making it (what was wrong, why it was wrong, the
+  fix). If one open `FIX` row meets the exercise criteria, offer it to the user
+  as an exercise and wait; a round of tiny doc fixes needs no exercise.
 
 ### 4. Handle `DEFER` and `NEEDS-USER`
 - `DEFER`: if it has no blocker yet, append it to the blocker table in
