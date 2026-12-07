@@ -1,5 +1,7 @@
 # Kế hoạch setup Production + CI/CD — Ticket Bus
 
+> **Mở lại từ 2026-11-16 (user)** (tạm dừng 2026-11-08 → 2026-11-16), cùng toàn bộ Phase 6 trong `screen-feature-plan.md`.
+
 > Ngày lập: 2026-10-06. Dựa trên trạng thái repo thật: `ticket-system/.github/workflows/ci-cd.yml`, `Infrastructure/*`, `DEPLOYMENT.md`, bài `07-production-va-cicd.md`.
 > Task trong plan chính: `screen-feature-plan.md` Phase 6 — phase 1 → 6.1, phase 3 → 6.2 (chỉ FE), phase 2 → 6.2b (sau 6.4), phase 4 → 6.3, phase 5 → 6.4, phase 6 → 6.5, phase 7 → 6.6. Câu hỏi mở (domain, RAM, MinIO) ở mục 3 plan chính.
 > Giả định: giữ mô hình hiện tại — VM1 Oracle Always Free (Ampere A1, ARM64, ~6GB RAM) chạy toàn bộ BE + hạ tầng bằng Docker Compose, FE trên Cloudflare Pages, image trên GHCR.
@@ -43,7 +45,7 @@
 - App service:
   - `image: ghcr.io/<owner-lowercase>/ticket-system-<module>:${IMAGE_TAG:-latest}`
   - `healthcheck`: `curl -f localhost:808x/actuator/health/readiness` (image cần có `curl`/`wget`, hoặc dùng Spring Boot `jar` + wget từ busybox)
-  - `stop_grace_period: 40s` + `server.shutdown=graceful` trong `application-prod.properties`
+  - `stop_grace_period: 50s` + `server.shutdown=graceful` trong `application-prod.properties` (40s ban đầu → 50s ở 6.1: Kafka listener dừng trước web)
   - `depends_on` với `condition: service_healthy` cho mysql/kafka (có thể khi dùng `include:` cùng project)
 - Mọi service: `logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }`, `restart: unless-stopped`.
 - Mọi port không public bind `127.0.0.1:` (MySQL 3306, Kafka 9092-9094, Redis 7001-7006, Kong Admin 8001). Chỉ NGINX publish 80/443.

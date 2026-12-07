@@ -90,6 +90,8 @@ docker exec broker1 kafka-consumer-groups --bootstrap-server broker1:29092 --des
 
 ## Production
 
-`docker-compose.prod.override.yml`: mỗi broker `mem_limit: 700m`, `KAFKA_HEAP_OPTS=-Xmx400m -Xms400m`;
+`kafka/docker-compose.prod.yml` (qua `Infrastructure/docker-compose.prod.yml`): mỗi broker `mem_limit: 1g`,
+`KAFKA_HEAP_OPTS=-Xms512m -Xmx512m` (dev: 640m / heap 384m trong file gốc), cổng 9092-9094 chỉ `127.0.0.1`,
+healthcheck `kafka-broker-api-versions`;
 `kafka-ui` tắt (bật bằng `--profile debug`). Không có TLS/SASL — mọi listener PLAINTEXT, chỉ an toàn khi
 9092-9094 không mở ra Internet.

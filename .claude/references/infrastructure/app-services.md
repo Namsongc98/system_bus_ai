@@ -31,7 +31,7 @@ Stage run   : eclipse-temurin:21-jre
 
 - Test không chạy trong image — chạy ở CI job `build-test` và local trước commit.
 - Build tay phải đứng ở `ticket-system/`: `docker build -f booking_ticket/Dockerfile .`
-- Không có `-XX:MaxRAMPercentage`; heap prod đặt qua `JAVA_TOOL_OPTIONS=-Xmx350m` (override prod).
+- Heap prod: `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70` trong `app/docker-compose.prod.yml` (`mem_limit: 1g`); dev không đặt.
 - Tên jar hardcode `*-1.0.0.jar` → đổi `<version>` trong pom phải sửa Dockerfile.
 
 ## Compose `Infrastructure/app/docker-compose.yml`
@@ -42,7 +42,7 @@ Stage run   : eclipse-temurin:21-jre
 | Image | `ghcr.io/${GITHUB_REPOSITORY_OWNER:-changeme}/ticket-system-booking_ticket:latest` | `…/ticket-system-manage-revenue-ticket:latest` |
 | Cổng publish | không (chỉ Kong gọi vào) | không |
 | `restart` | `unless-stopped` | `unless-stopped` |
-| `env_file` | `ticket-system/.env` (secret, không commit) | như trên |
+| `env_file` | `ticket-system/.env` (secret, không commit) | như trên (booking ghi đè `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` thành rỗng — B38 c / 6.1) |
 
 Biến môi trường ghi đè cho container (cả 2 service):
 
@@ -58,7 +58,7 @@ Mạng: `ticket-system-network` + `redis-cluster-net` + `kafka-net` (external na
 thiếu 1 dependency.
 
 Secret đọc từ `.env` — chỉ tên biến: `.claude/references/backend/environment-variable-names.md`
-(`JWT_SECRET`, `DB_PASSWORD`, `MAIL_*`, `MINIO_*`, …). Claude không đọc `.env`; người dùng chạy
+(`JWT_SECRET`, `DB_PASSWORD`, `MAIL_*`, key app `MINIO_*`, …; booking ghi đè key MinIO thành rỗng). Claude không đọc `.env*`; người dùng chạy
 `docker compose up` từ terminal riêng.
 
 ## Profile `prod` khác profile mặc định
@@ -67,6 +67,7 @@ Secret đọc từ `.env` — chỉ tên biến: `.claude/references/backend/env
 |---|---|---|
 | `spring.jpa.hibernate.ddl-auto` | `${JPA_DDL_AUTO:validate}` | `validate` |
 | `spring.jpa.show-sql` | — | `false` |
+| `server.shutdown` | immediate | `graceful` + `spring.lifecycle.timeout-per-shutdown-phase=30s` cho mỗi phase; Spring dừng phase cao trước: Kafka listener (chỉ manage-revenue, ~10s) rồi web graceful — `stop_grace_period: 50s` prod (6.1), xấu nhất 2 × 30s vượt 50s |
 | `spring.flyway.baseline-on-migrate` (revenue) | `true`, `baseline-version=1`, `clean-disabled=true` | như mặc định (prod không khai báo lại) |
 | Actuator | `health,info,metrics`; `show-details=when_authorized`; `roles=ADMIN`; probes bật | như mặc định (áp mọi profile) |
 
@@ -97,13 +98,12 @@ curl -s http://127.0.0.1:8001/upstreams/revenue-upstream/health  # HEALTHY
 - Không đổi `container_name` (contract với `kong.yml`).
 - Thêm module mới vào reactor → thêm `COPY <module>/pom.xml` vào **cả 2** Dockerfile.
 - Thêm dependency hạ tầng mới (vd. MinIO) → thêm mạng/biến vào compose + tên biến vào `environment-variable-names.md`.
-- Thêm service mới → thêm upstream/route trong `kong.yml` + `kong.dev.yml`, mem_limit trong prod override, matrix CI.
+- Thêm service mới → thêm upstream/route trong `kong.yml` + `kong.dev.yml`, `mem_limit` + healthcheck + `depends_on` trong `app/docker-compose.prod.yml`, matrix CI.
 
 ## Tồn đọng
 
 - B27a: `booking_ticket` không có thư mục test.
-- B27d: không có `depends_on` (các dependency nằm ở compose khác nên `depends_on` cũng không áp dụng được trực tiếp).
-- MinIO: code đọc `MINIO_*` nhưng không có compose cho MinIO — chưa rõ chạy ở đâu (`DEPLOYMENT.md` mục "Điều đã sửa lại").
+- B27d: dev không có `depends_on` (compose tách thư mục); prod có `depends_on: service_healthy` qua `include:` (6.1).
 
 ## File compose cũ trong module (không dùng)
 
