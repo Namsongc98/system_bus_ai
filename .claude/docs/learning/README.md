@@ -37,7 +37,7 @@ Lộ trình và checklist: `.claude/docs/plan/aws-floci-learning.md`. Quy tắc 
 
 | # | Dịch vụ | File | Hiểu | Làm | Tự lực | Debug | Tổng | Làm lại không AI |
 |---|---|---|---|---|---|---|---|---|
-| 0 | floci + AWS CLI | [00-floci-cli.md](00-floci-cli.md) | – | – | – | – | – | – |
+| 0 | floci + AWS CLI | [00-floci-cli.md](00-floci-cli.md) | 8.3 | 9 | 8 | 6 | **7** (trần) | chưa |
 | 1 | S3 | [01-s3.md](01-s3.md) | – | – | – | – | – | – |
 | 2 | IAM | [02-iam.md](02-iam.md) | – | – | – | – | – | – |
 | 3 | App → S3 floci | [03-app-s3.md](03-app-s3.md) | – | – | – | – | – | – |
