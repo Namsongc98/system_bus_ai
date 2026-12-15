@@ -49,7 +49,7 @@ bạn tự xác nhận — biết chỗ giả lập khác AWS thật cũng là b
 
 | Bước | Dịch vụ | Thay cho (dự án) | Trạng thái |
 |---|---|---|---|
-| 0 | floci + AWS CLI | — | [ ] |
+| 0 | floci + AWS CLI | — | [x] 2026-12-15 (7/10, chưa làm lại không AI) |
 | 1 | S3 | MinIO `Infrastructure/minio/` | [ ] |
 | 2 | IAM | policy `app-user-avatars` của MinIO | [ ] |
 | 3 | App → S3 floci | `minio.url` của `manage-revenue-ticket` | [ ] |
@@ -81,7 +81,11 @@ tới floci thay vì AWS; account `000000000000`, region `us-east-1`.
 **Bài tập (bạn làm):** viết profile `floci` trong `~/.aws/config` + `~/.aws/credentials` (key `test`).
 Đạt khi: mở terminal mới, không `eval`, `aws --profile floci s3 ls` chạy không lỗi.
 
-**Bài học** (ghi sau): —
+**Bài học**
+- Thứ tự ưu tiên: dòng lệnh > biến môi trường > file trong `~/.aws/`. Biến còn sót từ `eval` đã che lỗi
+  `http//localhost:4566` trong profile: lệnh chạy được chưa có nghĩa là cấu hình đúng.
+- `aws configure list --profile floci` cho biết key và region lấy từ đâu; không cần in key ra.
+- Container floci hiện không đặt `FLOCI_STORAGE_MODE` → mặc định `memory`, dữ liệu mất khi container dừng.
 
 **Câu hỏi kiểm tra**
 1. Vì sao lệnh `aws s3 ls` không có endpoint lại có thể đi ra AWS thật?
